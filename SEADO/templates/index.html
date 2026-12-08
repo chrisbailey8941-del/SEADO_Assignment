@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Infoflex Field Request Log</title>
+</head>
+<body>
+    <p>
+        User: <b>{{ user.username }}</b> ({{ user.role }}) |
+        <a href="/logout" onclick="return confirm('Are you sure you want to log out?');">Log out</a>
+    </p>
+
+    {% if msg %}<p style="color: blue;"><b>{{ msg }}</b></p>{% endif %}
+
+    <h2>Infoflex Field Requests</h2>
+    <form method="get">
+        <input name="q" placeholder="Search module, field, options, or reason" value="{{ q }}" size="32">
+        <select name="request_type">
+            <option value="">All Request Types</option>
+            <option value="Add Field" {% if type_filter == 'Add Field' %}selected{% endif %}>Add Field</option>
+            <option value="Modify Options" {% if type_filter == 'Modify Options' %}selected{% endif %}>Modify Options</option>
+            <option value="Delete Field" {% if type_filter == 'Delete Field' %}selected{% endif %}>Delete Field</option>
+        </select>
+        <select name="status">
+            <option value="">All Statuses</option>
+            <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending</option>
+            <option value="In Progress" {% if status_filter == 'In Progress' %}selected{% endif %}>In Progress</option>
+            <option value="Completed" {% if status_filter == 'Completed' %}selected{% endif %}>Completed</option>
+            <option value="Rejected" {% if status_filter == 'Rejected' %}selected{% endif %}>Rejected</option>
+        </select>
+        <button type="submit">Filter</button>
+        <a href="/">Clear</a>
+    </form>
+
+    <table border="1" cellpadding="6" style="margin-top: 10px; border-collapse: collapse;">
+        <tr>
+            <th>ID</th>
+            <th>Date</th>
+            <th>Requested By</th>
+            <th>Request Type</th>
+            <th>Module</th>
+            <th>Field Name</th>
+            <th>Field Type</th>
+            <th>Options / Change Details</th>
+            <th>Status</th>
+            <th>Actions</th>
+            <th>Open</th>
+        </tr>
+        {% for r in requests_list %}
+        <tr>
+            <td>#{{ r.request_id }}</td>
+            <td>{{ r.date_logged }}</td>
+            <td>{{ r.requester.username }}</td>
+            <td><b>{{ r.request_type }}</b></td>
+            <td>{{ r.infoflex_module }}</td>
+            <td>{{ r.field_name }}</td>
+            <td>{{ r.field_type }}</td>
+            <td>{{ r.change_details or '-' }}</td>
+            <td><b>{{ r.status }}</b></td>
+            <td>{{ r.actions|length }}</td>
+            <td><a href="/?view_id={{ r.request_id }}">Details / Action</a></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="11">No requests found.</td></tr>
+        {% endfor %}
+    </table>
+
+    {% if selected_req %}
+    <hr>
+    <h3>Request #{{ selected_req.request_id }}: {{ selected_req.request_type }} — {{ selected_req.field_name }} ({{ selected_req.status }})</h3>
+    <p>
+        <b>Module:</b> {{ selected_req.infoflex_module }} |
+        <b>Field Type:</b> {{ selected_req.field_type }} |
+        <b>Logged by:</b> {{ selected_req.requester.username }} on {{ selected_req.date_logged }}
+    </p>
+    <p><b>Options / Change Details:</b> {{ selected_req.change_details or '-' }}</p>
+    <p><b>Reason:</b> {{ selected_req.reason }}</p>
+
+    <h4>Action History</h4>
+    <ul>
+        {% for a in selected_req.actions %}
+            <li><b>[{{ a.action_date }}] {{ a.action_type }}</b> by {{ a.admin_user.username }}: {{ a.action_note }}</li>
+        {% else %}
+            <li>No admin actions logged yet.</li>
+        {% endfor %}
+    </ul>
+
+    {% if user.role == 'admin' or (selected_req.user_id == user.user_id and selected_req.status == 'Pending') %}
+    <h4>Edit Request Details</h4>
+    <form method="post">
+        <input type="hidden" name="action" value="edit_request">
+        <input type="hidden" name="request_id" value="{{ selected_req.request_id }}">
+        <p>
+            Request Type:
+            <select name="request_type">
+                <option value="Add Field" {% if selected_req.request_type == 'Add Field' %}selected{% endif %}>Add Field</option>
+                <option value="Modify Options" {% if selected_req.request_type == 'Modify Options' %}selected{% endif %}>Modify Options</option>
+                <option value="Delete Field" {% if selected_req.request_type == 'Delete Field' %}selected{% endif %}>Delete Field</option>
+            </select>
+            Field Name: <input name="field_name" value="{{ selected_req.field_name }}" size="35" required>
+        </p>
+        <p>Options / Change Details: <input name="change_details" value="{{ selected_req.change_details or '' }}" size="55"></p>
+        <p>Reason: <input name="reason" value="{{ selected_req.reason }}" size="55" required></p>
+        <button type="submit">Update Request</button>
+    </form>
+    {% endif %}
+
+    {% if user.role == 'admin' %}
+    <h4>Admin: Action This Request</h4>
+    <form method="post">
+        <input type="hidden" name="action" value="add_action">
+        <input type="hidden" name="request_id" value="{{ selected_req.request_id }}">
+        Status / Outcome:
+        <select name="action_type">
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+            <option value="Rejected">Rejected</option>
+        </select>
+        Action Note: <input name="action_note" size="45" placeholder="e.g. Updated dropdown options on live form" required>
+        <button type="submit">Log Action</button>
+    </form>
+
+    <form method="post" onsubmit="return confirm('Delete request #{{ selected_req.request_id }} and its action history?');" style="margin-top: 10px;">
+        <input type="hidden" name="action" value="delete_request">
+        <input type="hidden" name="request_id" value="{{ selected_req.request_id }}">
+        <button type="submit">Delete Request (Admin)</button>
+    </form>
+    {% endif %}
+    <p><a href="/">Close Details</a></p>
+    {% endif %}
+
+    <hr>
+    <h3>Log New Infoflex Field Request</h3>
+    <form method="post">
+        <input type="hidden" name="action" value="new_request">
+        <p>
+            Request Type:
+            <select name="request_type">
+                <option value="Add Field">Add Field</option>
+                <option value="Modify Options">Modify Options</option>
+                <option value="Delete Field">Delete Field</option>
+            </select>
+            Infoflex Module:
+            <select name="infoflex_module">
+                <option>MDT Summary</option>
+                <option>Diagnosis &amp; Staging</option>
+                <option>Colorectal Treatment</option>
+                <option>Lung Diagnosis</option>
+                <option>Pathology</option>
+                <option>Patient Admin</option>
+            </select>
+            Field Type:
+            <select name="field_type">
+                <option>Dropdown</option>
+                <option>Date</option>
+                <option>Checkbox</option>
+                <option>Free Text</option>
+                <option>Numeric</option>
+            </select>
+        </p>
+        <p>Field Name: <input name="field_name" size="40" required></p>
+        <p>Options to Add / Change / Remove (if applicable): <input name="change_details" size="50" placeholder="e.g. Add option 'Robotic', remove 'Open - Other'"></p>
+        <p>Reason / COSD or Audit Need: <input name="reason" size="55" required></p>
+        <button type="submit">Submit Request</button>
+    </form>
+</body>
+</html>
